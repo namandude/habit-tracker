@@ -23,6 +23,7 @@ function App() {
   const [sessionEmail, setSessionEmail] = useState<string>()
   const [sessionName, setSessionName] = useState<string>()
   const [syncStatus, setSyncStatus] = useState('Saved locally')
+  const [toast, setToast] = useState<string | null>(null)
   const syncTimer = useRef<number | undefined>(undefined)
 
   const selectedDate = useMemo(() => {
@@ -104,6 +105,12 @@ function App() {
   }
 
   const logScore = (score: number) => {
+    const [y, m, d] = selectedKey.split('-').map(Number)
+    const selected = new Date(y, m - 1, d)
+    if (selected > now) {
+      setToast('Future dates can’t be logged yet.')
+      return
+    }
     if (state.isDemo) {
       setPendingDemoScore(score)
       setDemoPrompt(true)
@@ -170,12 +177,18 @@ function App() {
     ? 'TODAY'
     : new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).format(selectedDate).toUpperCase()
 
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(null), 2600)
+    return () => window.clearTimeout(timer)
+  }, [toast])
+
   return (
     <main className={`app-shell ${isDark ? 'midnight' : 'paper'}`}>
       {instagramBanner && <div className="instagram-banner"><span>Opened in Instagram · Open in Chrome/Safari or Sync with Google to keep your data safe.</span><button onClick={() => setInstagramBanner(false)} aria-label="Dismiss">×</button></div>}
 
       <div className="phone-layout">
-        <div className="brand-line"><div><b>HABITLY</b><span>{sessionName ? `Hey, ${sessionName.split(' ')[0]} 👋` : sessionEmail ? `Hey, ${sessionEmail.split('@')[0]} 👋` : 'Make consistency visible.'}</span></div><span className="brand-dot" /></div>
+        <div className="brand-line"><div><b>HABITLY</b>{sessionEmail ? <span>{sessionName ? `Hey, ${sessionName.split(' ')[0]} 👋` : `Hey, ${sessionEmail.split('@')[0]} 👋`}</span> : <button className="sync-hint" onClick={() => setSyncOpen(true)}>Sign in to sync data <ChevronRight size={11} /></button>}</div><span className="brand-dot" /></div>
         <header className="topbar">
           <div className="month-control">
             <button onClick={() => moveMonth(-1)} aria-label="Previous month"><ChevronLeft size={16} /></button>
@@ -191,7 +204,7 @@ function App() {
         </header>
 
         <section className="chart-card">
-          <ThresholdChart year={year} month={month} habitsCount={state.habits.length} threshold={state.threshold} logs={state.logs} selectedKey={selectedKey} onSelect={setSelectedKey} theme={state.theme} />
+          <ThresholdChart year={year} month={month} habitsCount={state.habits.length} threshold={state.threshold} logs={state.logs} selectedKey={selectedKey} onSelect={setSelectedKey} onFutureSelect={() => setToast('Future dates can’t be logged yet.')} theme={state.theme} />
         </section>
 
         <section className="dock-section">
@@ -241,6 +254,8 @@ function App() {
 
       <HabitEditor open={editorOpen} habits={state.habits} threshold={state.threshold} onClose={() => setEditorOpen(false)} onChange={(habits, threshold) => { update({ habits, threshold }); setEditorOpen(false) }} />
       <SyncModal open={syncOpen} onClose={() => setSyncOpen(false)} available={!!supabase} signedIn={!!sessionEmail} email={sessionEmail} onSignIn={signIn} onSignOut={signOut} />
+
+      {toast && <div className="app-toast" role="status"><span>{toast}</span></div>}
     </main>
   )
 }

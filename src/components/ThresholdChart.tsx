@@ -9,11 +9,12 @@ interface Props {
   logs: Record<string, number>
   selectedKey: string
   onSelect: (key: string) => void
+  onFutureSelect?: () => void
   compact?: boolean
   theme?: 'paper' | 'midnight'
 }
 
-export default function ThresholdChart({ year, month, habitsCount, threshold, logs, selectedKey, onSelect, compact = false, theme = 'paper' }: Props) {
+export default function ThresholdChart({ year, month, habitsCount, threshold, logs, selectedKey, onSelect, onFutureSelect, compact = false, theme = 'paper' }: Props) {
   const [hovered, setHovered] = useState<{ d: number, count: number } | null>(null)
   const days = daysInMonth(year, month)
   const today = new Date()
@@ -102,7 +103,7 @@ export default function ThresholdChart({ year, month, habitsCount, threshold, lo
         const future = isFutureMonth || (isCurrentMonth && d > today.getDate())
         const key = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
         const colW = cw / days
-        return <rect key={d} x={x(d) - colW / 2} y={top} width={colW} height={ch} fill="transparent" className={future ? 'future-column' : 'day-column'} onClick={() => !future && onSelect(key)} onMouseEnter={() => setHovered(plotted.find(p => p.d === d) ?? null)} onMouseLeave={() => setHovered(null)} />
+        return <rect key={d} x={x(d) - colW / 2} y={top} width={colW} height={ch} fill="transparent" className={future ? 'future-column' : 'day-column'} onClick={() => future ? onFutureSelect?.() : onSelect(key)} onMouseEnter={() => setHovered(plotted.find(p => p.d === d) ?? null)} onMouseLeave={() => setHovered(null)} />
       })}
     </svg>
   )
