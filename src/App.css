@@ -1028,25 +1028,6 @@
   pointer-events: none
 }
 
-.month-date-picker input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer
-}
-
-.month-date-picker input::-webkit-calendar-picker-indicator {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer
-}
-
 .app-info-button {
   width: 28px;
   height: 28px;
@@ -1422,141 +1403,16 @@
   width: min(440px, 100%) !important
 }
 
-@media(max-width:380px) {
-  .phone-layout {
-    padding-inline: 9px !important
-  }
-
-  .brand-line {
-    height: 26px
-  }
-
-  .brand-line div span {
-    font-size: 9.5px
-  }
-
-  .topbar {
-    height: 50px
-  }
-
-  .header-actions {
-    gap: 3px
-  }
-
-  .app-info-button {
-    display: none
-  }
-
-  .win-pill {
-    height: 28px;
-    padding: 0 7px;
-    font-size: 9.5px
-  }
-
-  .theme-button,
-  .sync-button {
-    width: 28px;
-    height: 28px
-  }
-
-  .chart-card {
-    height: 260px;
-    padding: 12px 5px 2px
-  }
-
-  .threshold-chart {
-    height: 238px
-  }
-
-  .dock-section {
-    margin-top: 7px
-  }
-
-  .dock-label {
-    height: 30px;
-    font-size: 9px
-  }
-
-  .number-dock:not(.scrollable) {
-    gap: 4px !important
-  }
-
-  .number-dock:not(.scrollable) .score-button {
-    height: 42px;
-    font-size: 14px
-  }
-
-  .habits-card {
-    margin-top: 9px;
-    min-height: 108px;
-    padding: 11px 12px
-  }
-
-  .habit-grid {
-    column-gap: 8px
-  }
-
-  .habit-grid button {
-    height: 25px;
-    font-size: 10.5px
-  }
-
-  .demo-banner {
-    font-size: 9px
-  }
-
-  .bottom-area {
-    margin-top: 7px
-  }
+.dock-label {
+  height: 30px !important
 }
 
-@media(max-height:700px) {
-  .phone-layout {
-    padding-top: 5px
-  }
+.selected-date-picker {
+  max-width: none !important
+}
 
-  .brand-line {
-    display: none
-  }
-
-  .topbar {
-    height: 46px
-  }
-
-  .chart-card {
-    height: 238px
-  }
-
-  .threshold-chart {
-    height: 216px
-  }
-
-  .dock-section {
-    margin-top: 5px
-  }
-
-  .dock-label {
-    height: 26px
-  }
-
-  .number-dock {
-    min-height: 44px
-  }
-
-  .score-button {
-    height: 40px
-  }
-
-  .habits-card {
-    margin-top: 7px;
-    min-height: 100px
-  }
-
-  .bottom-area {
-    margin-top: 5px
-  }
-
-  .demo-banner {
-    min-height: 28px
-  }
+.selected-date-picker span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap
 }

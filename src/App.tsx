@@ -15,8 +15,6 @@ function App() {
   const [selectedKey, setSelectedKey] = useState(dateKey(now))
   const [editorOpen, setEditorOpen] = useState(false)
   const [syncOpen, setSyncOpen] = useState(false)
-  const [demoPrompt, setDemoPrompt] = useState(false)
-  const [pendingDemoScore, setPendingDemoScore] = useState<number | null>(null)
   const [demoMenuOpen, setDemoMenuOpen] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
   const [instagramBanner, setInstagramBanner] = useState(() => /Instagram|FBAN|FBAV/i.test(navigator.userAgent))
@@ -112,25 +110,11 @@ function App() {
       return
     }
     if (state.isDemo) {
-      setPendingDemoScore(score)
-      setDemoPrompt(true)
+      setToast('Demo scores are not savable. Please sign in to sync data.')
       return
     }
     setScore(selectedKey, score)
     navigator.vibrate?.(15)
-  }
-
-  const keepDemo = () => {
-    if (pendingDemoScore !== null) setScore(selectedKey, pendingDemoScore)
-    setPendingDemoScore(null)
-    setDemoPrompt(false)
-  }
-
-  const startBlank = () => {
-    setState(current => ({ ...current, logs: pendingDemoScore !== null ? { [selectedKey]: pendingDemoScore } : {}, isDemo: false }))
-    if (pendingDemoScore !== null) navigator.vibrate?.(15)
-    setPendingDemoScore(null)
-    setDemoPrompt(false)
   }
 
   const signIn = async () => {
@@ -192,7 +176,7 @@ function App() {
         <header className="topbar">
           <div className="month-control">
             <button onClick={() => moveMonth(-1)} aria-label="Previous month"><ChevronLeft size={16} /></button>
-            <label className="month-date-picker" title="Pick date"><strong>{monthLabel(year, month)}</strong><ChevronRight size={12} className="date-chevron" /><input type="date" value={selectedKey} max={dateKey(now)} onChange={e => { if (!e.target.value) return; const picked = new Date(`${e.target.value}T12:00:00`); if (picked > now) return; setSelectedKey(e.target.value); setYear(picked.getFullYear()); setMonth(picked.getMonth()) }} /></label>
+            <strong className="month-title">{monthLabel(year, month)}</strong>
             <button onClick={() => moveMonth(1)} aria-label="Next month"><ChevronRight size={16} /></button>
           </div>
           <div className="header-actions">
@@ -230,7 +214,7 @@ function App() {
         <div className="bottom-area">
           <div className="demo-banner">
             {state.isDemo
-              ? <span>Demo data · <button onClick={startBlank}>Start My Blank Tracker</button></span>
+              ? <span>Demo data · <button onClick={() => setState(current => ({ ...current, logs: {}, isDemo: false }))}>Start My Blank Tracker</button></span>
               : <span>Preview with sample data</span>}
             <div className="demo-scenarios">
               <button className="demo-scenarios-trigger" onClick={() => setDemoMenuOpen(value => !value)}>View scenarios <ChevronRight size={12} /></button>
@@ -247,8 +231,6 @@ function App() {
           </div>
         </div>
       </div>
-
-      {demoPrompt && <div className="modal-backdrop" role="dialog" aria-modal="true"><div className="demo-modal"><span className="eyebrow">TRY HABITLY</span><h2>Start fresh or keep the demo?</h2><p>Logging a score replaces demo data for this date.</p><div><button onClick={startBlank}>Start fresh</button><button onClick={keepDemo}>Keep demo</button></div></div></div>}
 
       {infoOpen && <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setInfoOpen(false)}><div className="info-sheet" onClick={e => e.stopPropagation()}><div className="info-brand"><div><span>HABITLY</span><h2>Make consistency visible.</h2></div><button onClick={() => setInfoOpen(false)} aria-label="Close">×</button></div><p>Count the habits you completed, tap one number, and watch your threshold progress turn into a clear monthly pattern.</p><div className="info-steps"><div><b>1</b><span><strong>Set your key</strong><small>Keep 1–12 habits in your numbered list.</small></span></div><div><b>2</b><span><strong>Tap once</strong><small>Select today or any past date, then choose 0–N.</small></span></div><div><b>3</b><span><strong>Stay above λ₀</strong><small>Reach your threshold to count a winning day.</small></span></div></div></div></div>}
 
