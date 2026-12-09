@@ -5,7 +5,56 @@ import { HabitEditor, SyncModal } from './components/Modals'
 import { useTracker } from './hooks/useTracker'
 import { dateKey, daysInMonth, monthLabel } from './lib/dates'
 import { supabase } from './lib/supabase'
+import type { TrackerState } from './types/tracker'
 import './App.css'
+
+const GUEST_TRACKER_KEY = 'habitly_guest_tracker_v1'
+
+type CloudTrackerRow = {
+  habits: TrackerState['habits']
+  threshold: number
+  logs: Record<string, number>
+  display_name?: string | null
+}
+
+type PendingTransfer = {
+  session: { user: { id: string; email?: string; user_metadata?: Record<string, unknown> } }
+  cloud: CloudTrackerRow | null
+  guest: TrackerState
+}
+
+function parseTrackerState(raw: string | null): TrackerState | null {
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(raw) as TrackerState
+    if (!Array.isArray(parsed.habits) || typeof parsed.threshold !== 'number' || typeof parsed.logs !== 'object') return null
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+function readGuestState() {
+  return parseTrackerState(localStorage.getItem(GUEST_TRACKER_KEY))
+}
+
+function hasGuestData(state: TrackerState | null) {
+  if (!state || state.isDemo) return false
+  const nonEmptyHabits = state.habits.some(h => h.name.trim().length > 0)
+  const loggedDays = Object.keys(state.logs).length > 0
+  return nonEmptyHabits || loggedDays
+}
+
+function toBlankTracker(theme: TrackerState['theme'], displayName?: string): TrackerState {
+  return {
+    habits: [],
+    threshold: 1,
+    logs: {},
+    isDemo: false,
+    theme,
+    displayName,
+  }
+}
 
 function App() {
   const { state, update, setScore, setState } = useTracker()
@@ -22,7 +71,15 @@ function App() {
   const [sessionName, setSessionName] = useState<string>()
   const [syncStatus, setSyncStatus] = useState('Saved locally')
   const [toast, setToast] = useState<string | null>(null)
+  const [pendingTransfer, setPendingTransfer] = useState<PendingTransfer | null>(null)
   const syncTimer = useRef<number | undefined>(undefined)
+  const infoAutoOpened = useRef(false)
+
+  useEffect(() => {
+    if (infoAutoOpened.current) return
+    infoAutoOpened.current = true
+    setInfoOpen(true)
+  }, [])
 
   const selectedDate = useMemo(() => {
     const [y, m, d] = selectedKey.split('-').map(Number)
@@ -43,6 +100,72 @@ function App() {
   const tracked = trackedKeys.length
 
   useEffect(() => {
+    if (sessionEmail) return
+    localStorage.setItem(GUEST_TRACKER_KEY, JSON.stringify(state))
+  }, [state, sessionEmail])
+
+  const applyCloudSession = async (
+    session: { user: { id: string; email?: string; user_metadata?: Record<string, unknown> } },
+    cloud: CloudTrackerRow | null,
+    guest: TrackerState | null,
+    transferGuest: boolean,
+  ) => {
+    if (!supabase) return
+    const displayName = (session.user.user_metadata?.full_name as string | undefined) ?? session.user.email?.split('@')[0]
+    const canTransfer = transferGuest && hasGuestData(guest)
+    const localLogs = canTransfer && guest ? guest.logs : {}
+    const cloudLogs = cloud?.logs ?? {}
+    const mergedLogs = { ...cloudLogs, ...localLogs }
+
+    let habits = cloud?.habits ?? []
+    let threshold = cloud?.threshold ?? 1
+    if (!cloud && canTransfer && guest) {
+      habits = guest.habits
+      threshold = Math.min(Math.max(1, guest.threshold), Math.max(1, guest.habits.length))
+    }
+
+    if (!cloud && !canTransfer) {
+      const blank = toBlankTracker(state.theme, displayName)
+      setState(blank)
+      await supabase.from('user_trackers').upsert({
+        user_id: session.user.id,
+        display_name: displayName ?? null,
+        habits: blank.habits,
+        threshold: blank.threshold,
+        logs: blank.logs,
+        updated_at: new Date().toISOString(),
+      })
+      setSessionName(displayName)
+      setSyncStatus('Synced ✓')
+      return
+    }
+
+    const mergedState: TrackerState = {
+      habits,
+      threshold,
+      logs: mergedLogs,
+      isDemo: false,
+      theme: state.theme,
+      displayName,
+    }
+
+    setState(mergedState)
+    setSessionName(displayName)
+
+    if (!cloud || canTransfer) {
+      await supabase.from('user_trackers').upsert({
+        user_id: session.user.id,
+        display_name: displayName ?? null,
+        habits: mergedState.habits,
+        threshold: mergedState.threshold,
+        logs: mergedState.logs,
+        updated_at: new Date().toISOString(),
+      })
+    }
+    setSyncStatus('Synced ✓')
+  }
+
+  useEffect(() => {
     if (!supabase) return
     const client = supabase
     client.auth.getSession().then(({ data }) => {
@@ -54,21 +177,47 @@ function App() {
       setSessionName(session?.user.user_metadata?.full_name as string | undefined)
       if (event === 'SIGNED_IN' && session?.user) {
         setSyncStatus('Syncing…')
-        const { data: cloud } = await client.from('user_trackers').select('*').eq('user_id', session.user.id).maybeSingle()
-        const localLogs = state.isDemo ? {} : state.logs
-        const mergedLogs = { ...(cloud?.logs as Record<string, number> | undefined), ...localLogs }
-        const displayName = (session.user.user_metadata?.full_name as string | undefined) ?? session.user.email?.split('@')[0]
-        const merged = {
-          display_name: displayName,
-          habits: (cloud?.habits as typeof state.habits | undefined) ?? state.habits,
-          threshold: (cloud?.threshold as number | undefined) ?? state.threshold,
-          logs: mergedLogs,
+        const { data: cloudRaw } = await client.from('user_trackers').select('*').eq('user_id', session.user.id).maybeSingle()
+        const cloud: CloudTrackerRow | null = cloudRaw
+          ? {
+            habits: (cloudRaw.habits as TrackerState['habits']) ?? [],
+            threshold: (cloudRaw.threshold as number) ?? 1,
+            logs: (cloudRaw.logs as Record<string, number>) ?? {},
+            display_name: cloudRaw.display_name as string | null | undefined,
+          }
+          : null
+
+        const guest = readGuestState()
+        if (guest && hasGuestData(guest)) {
+          setPendingTransfer({
+            session: {
+              user: {
+                id: session.user.id,
+                email: session.user.email,
+                user_metadata: session.user.user_metadata as Record<string, unknown> | undefined,
+              },
+            },
+            cloud,
+            guest,
+          })
+          setSyncStatus('Waiting for transfer choice')
+          return
         }
-        setSessionName(displayName)
-        setState(current => ({ ...current, displayName, habits: merged.habits, threshold: merged.threshold, logs: merged.logs, isDemo: false }))
-        await client.from('user_trackers').upsert({ user_id: session.user.id, ...merged, updated_at: new Date().toISOString() })
-        setSyncStatus('Synced ✓')
+
+        await applyCloudSession(
+          {
+            user: {
+              id: session.user.id,
+              email: session.user.email,
+              user_metadata: session.user.user_metadata as Record<string, unknown> | undefined,
+            },
+          },
+          cloud,
+          guest,
+          false,
+        )
       }
+      if (event === 'SIGNED_OUT') setPendingTransfer(null)
     })
     return () => data.subscription.unsubscribe()
   }, [])
@@ -125,6 +274,8 @@ function App() {
   const signOut = async () => {
     if (!supabase) return
     await supabase.auth.signOut()
+    const guest = readGuestState()
+    if (guest) setState(guest)
     setSessionName(undefined)
     setSessionEmail(undefined)
     setSyncStatus('Saved locally')
@@ -135,14 +286,20 @@ function App() {
     const testYear = scenario === '28' ? 2023 : scenario === '29' ? 2024 : calendarTest ? 2026 : now.getFullYear()
     const testMonth = scenario === '28' ? 1 : scenario === '29' ? 1 : scenario === '30' ? 3 : scenario === '31' ? 0 : now.getMonth()
     const length = new Date(testYear, testMonth + 1, 0).getDate()
-    const patterns: Record<string, number[]> = {
-      comeback: [3, 4, 5, 2, 4, 5, 6, 7, 6, 5, 7, 6, 7, 5, 6, 7, 7, 6, 5, 6, 7, 6, 7, 5, 6, 7, 6, 7, 6, 7, 6],
-      streak: [5, 6, 6, 7, 5, 6, 7, 7, 6, 7, 5, 6, 7, 7, 6, 7, 6, 7, 7, 6, 5, 6, 7, 7, 6, 7, 7, 6, 7, 7, 6],
-      balanced: [4, 5, 6, 3, 5, 7, 4, 6, 5, 7, 3, 6, 5, 7, 4, 6, 7, 5, 6, 4, 7, 5, 6, 3, 5, 7, 6, 4, 6, 7, 5],
+    const scenarioShapes: Record<'comeback' | 'streak' | 'balanced', number[]> = {
+      comeback: [0.42, 0.56, 0.68, 0.34, 0.52, 0.62, 0.74, 0.82, 0.72, 0.66, 0.8, 0.76],
+      streak: [0.66, 0.74, 0.82, 0.78, 0.7, 0.84, 0.88, 0.8, 0.86, 0.9, 0.82, 0.88],
+      balanced: [0.52, 0.64, 0.76, 0.44, 0.58, 0.72, 0.5, 0.7, 0.62, 0.78, 0.48, 0.68],
     }
-    const pattern = patterns[scenario] ?? [4, 5, 6, 7, 3, 5, 6, 7, 2, 4, 6, 7]
+    const maxScore = Math.max(1, state.habits.length)
+    const safeThreshold = Math.min(Math.max(1, state.threshold), maxScore)
+    const pattern = scenarioShapes[scenario as 'comeback' | 'streak' | 'balanced'] ?? scenarioShapes.balanced
     const testLogs: Record<string, number> = {}
-    for (let day = 1; day <= length; day++) testLogs[dateKey(new Date(testYear, testMonth, day))] = pattern[(day - 1) % pattern.length]
+    for (let day = 1; day <= length; day++) {
+      const ratio = pattern[(day - 1) % pattern.length]
+      const centered = Math.round(safeThreshold + (ratio - 0.62) * Math.max(2, maxScore * 0.45))
+      testLogs[dateKey(new Date(testYear, testMonth, day))] = Math.max(0, Math.min(maxScore, centered))
+    }
     setState(current => {
       const prefix = `${testYear}-${String(testMonth + 1).padStart(2, '0')}-`
       const remainingLogs = Object.fromEntries(Object.entries(current.logs).filter(([key]) => !key.startsWith(prefix)))
@@ -214,7 +371,7 @@ function App() {
         <div className="bottom-area">
           <div className="demo-banner">
             {state.isDemo
-              ? <span>Demo data · <button onClick={() => setState(current => ({ ...current, logs: {}, isDemo: false }))}>Start My Blank Tracker</button></span>
+              ? <span>Sample data preview · <button onClick={() => setState(current => ({ ...current, habits: [], threshold: 1, logs: {}, isDemo: false }))}>Start Tracker Blank</button></span>
               : <span>Preview with sample data</span>}
             <div className="demo-scenarios">
               <button className="demo-scenarios-trigger" onClick={() => setDemoMenuOpen(value => !value)}>View scenarios <ChevronRight size={12} /></button>
@@ -232,7 +389,52 @@ function App() {
         </div>
       </div>
 
-      {infoOpen && <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setInfoOpen(false)}><div className="info-sheet" onClick={e => e.stopPropagation()}><div className="info-brand"><div><span>HABITLY</span><h2>Make consistency visible.</h2></div><button onClick={() => setInfoOpen(false)} aria-label="Close">×</button></div><p>Count the habits you completed, tap one number, and watch your threshold progress turn into a clear monthly pattern.</p><div className="info-steps"><div><b>1</b><span><strong>Set your key</strong><small>Keep 1–12 habits in your numbered list.</small></span></div><div><b>2</b><span><strong>Tap once</strong><small>Select today or any past date, then choose 0–N.</small></span></div><div><b>3</b><span><strong>Stay above λ₀</strong><small>Reach your threshold to count a winning day.</small></span></div></div></div></div>}
+      {infoOpen && <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setInfoOpen(false)}><div className="info-sheet" onClick={e => e.stopPropagation()}><div className="info-brand"><div><span>HABITLY</span><h2>How to use Habitly</h2></div><button onClick={() => setInfoOpen(false)} aria-label="Close">×</button></div><p>This guide opens on app launch so first-time users always know what to do. You can reopen it anytime with the i button.</p><div className="info-steps"><div><b>1</b><span><strong>Set habits and threshold</strong><small>Use Your Habits → Add/Edit. Choose the daily threshold λ₀ you want to hit.</small></span></div><div><b>2</b><span><strong>Log one score each day</strong><small>Pick a date, then tap a number from 0 to N completed habits.</small></span></div><div><b>3</b><span><strong>Read the graph</strong><small>Days at or above λ₀ count as wins and drive your monthly consistency.</small></span></div><div><b>4</b><span><strong>Sample data vs your own</strong><small>Preview scenarios anytime. Tap Start Tracker Blank to begin your own tracker.</small></span></div><div><b>5</b><span><strong>Sign in safely</strong><small>When signing in, Habitly asks before transferring guest data to that account.</small></span></div></div></div></div>}
+
+      {pendingTransfer && <div className="modal-backdrop" role="dialog" aria-modal="true">
+        <div className="transfer-modal" onClick={e => e.stopPropagation()}>
+          <div className="sheet-head">
+            <div>
+              <span className="eyebrow">ACCOUNT MERGE</span>
+              <h2>Transfer local guest data?</h2>
+            </div>
+          </div>
+          <p>
+            We found local guest progress on this device. Choose how to continue with this account.
+          </p>
+          <ul>
+            <li>Cloud keeps existing dates.</li>
+            <li>Your local guest logs replace cloud values on the same date.</li>
+            <li>Only this explicit transfer will move guest data to this account.</li>
+          </ul>
+          <div className="transfer-actions">
+            <button
+              className="ghost-button"
+              onClick={async () => {
+                const pending = pendingTransfer
+                setPendingTransfer(null)
+                if (!pending) return
+                setSyncStatus('Syncing…')
+                await applyCloudSession(pending.session, pending.cloud, pending.guest, false)
+              }}
+            >
+              Use account cloud only
+            </button>
+            <button
+              className="google-button"
+              onClick={async () => {
+                const pending = pendingTransfer
+                setPendingTransfer(null)
+                if (!pending) return
+                setSyncStatus('Syncing…')
+                await applyCloudSession(pending.session, pending.cloud, pending.guest, true)
+              }}
+            >
+              Transfer guest data
+            </button>
+          </div>
+        </div>
+      </div>}
 
       <HabitEditor open={editorOpen} habits={state.habits} threshold={state.threshold} onClose={() => setEditorOpen(false)} onChange={(habits, threshold) => { update({ habits, threshold }); setEditorOpen(false) }} />
       <SyncModal open={syncOpen} onClose={() => setSyncOpen(false)} available={!!supabase} signedIn={!!sessionEmail} email={sessionEmail} onSignIn={signIn} onSignOut={signOut} />
