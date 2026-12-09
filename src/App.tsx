@@ -388,8 +388,107 @@ function App() {
           </div>
         </div>
       </div>
+{/* 
+      {infoOpen && <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setInfoOpen(false)}><div className="info-sheet" onClick={e => e.stopPropagation()}><div className="info-brand"><div><span>HABITLY</span><h2>How to use Habitly</h2></div><button onClick={() => setInfoOpen(false)} aria-label="Close">×</button></div><p>This guide opens on app launch so first-time users always know what to do. You can reopen it anytime with the i button.</p><div className="info-steps"><div><b>1</b><span><strong>Set habits and threshold</strong><small>Use Your Habits → Add/Edit. Choose the daily threshold λ₀ you want to hit.</small></span></div><div><b>2</b><span><strong>Log one score each day</strong><small>Pick a date, then tap a number from 0 to N completed habits.</small></span></div><div><b>3</b><span><strong>Read the graph</strong><small>Days at or above λ₀ count as wins and drive your monthly consistency.</small></span></div><div><b>4</b><span><strong>Sample data vs your own</strong><small>Preview scenarios anytime. Tap Start Tracker Blank to begin your own tracker.</small></span></div><div><b>5</b><span><strong>Sign in safely</strong><small>When signing in, Habitly asks before transferring guest data to that account.</small></span></div></div></div></div>} */}
 
-      {infoOpen && <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setInfoOpen(false)}><div className="info-sheet" onClick={e => e.stopPropagation()}><div className="info-brand"><div><span>HABITLY</span><h2>How to use Habitly</h2></div><button onClick={() => setInfoOpen(false)} aria-label="Close">×</button></div><p>This guide opens on app launch so first-time users always know what to do. You can reopen it anytime with the i button.</p><div className="info-steps"><div><b>1</b><span><strong>Set habits and threshold</strong><small>Use Your Habits → Add/Edit. Choose the daily threshold λ₀ you want to hit.</small></span></div><div><b>2</b><span><strong>Log one score each day</strong><small>Pick a date, then tap a number from 0 to N completed habits.</small></span></div><div><b>3</b><span><strong>Read the graph</strong><small>Days at or above λ₀ count as wins and drive your monthly consistency.</small></span></div><div><b>4</b><span><strong>Sample data vs your own</strong><small>Preview scenarios anytime. Tap Start Tracker Blank to begin your own tracker.</small></span></div><div><b>5</b><span><strong>Sign in safely</strong><small>When signing in, Habitly asks before transferring guest data to that account.</small></span></div></div></div></div>}
+{infoOpen && (
+  <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setInfoOpen(false)}>
+    <div className="info-sheet" onClick={e => e.stopPropagation()}>
+      <div className="info-brand">
+        <div>
+          <span className="info-eyebrow">HOW IT WORKS · 10-SECOND GUIDE</span>
+          <h2>Track habits in 2 seconds</h2>
+        </div>
+        <button className="info-close" onClick={() => setInfoOpen(false)} aria-label="Close">×</button>
+      </div>
+
+      {/* Concrete Real-Life Example Card */}
+      <div className="info-example-box">
+        <div className="example-title">💡 Simple Example</div>
+        <p>
+          Suppose you add <b>7 habits</b> and set your daily goal line (<b>λ₀</b>) to <b>5</b>. Tonight you finish <b>6 habits</b> → just tap <b>6</b>.
+        </p>
+        <div className="info-legend">
+          <div className="legend-item">
+            <span className="legend-dot win" />
+            <span><b>5 or more:</b> Green dot (Daily goal hit!)</span>
+          </div>
+          <div className="legend-item">
+            <span className="legend-dot dip" />
+            <span><b>Less than 5:</b> Yellow dot (Slow day, progress never resets)</span>
+          </div>
+        </div>
+      </div>
+
+      {/* 4 Dead-Simple Steps */}
+      <div className="info-steps">
+        <div className="info-step">
+          <b className="step-num">1</b>
+          <div className="step-body">
+            <strong>Clear the sample chart</strong>
+            <small>
+              Right now you see demo data. Tap <span className="ui-chip green">Start Tracker Blank</span> at the bottom to start fresh.
+            </small>
+          </div>
+        </div>
+
+        <div className="info-step">
+          <b className="step-num">2</b>
+          <div className="step-body">
+            <strong>Add your habits & daily goal</strong>
+            <small>
+              Tap <span className="ui-chip">YOUR HABITS → Edit</span> to write your habits (up to 12) and pick your dashed goal line.
+            </small>
+          </div>
+        </div>
+
+        <div className="info-step">
+          <b className="step-num">3</b>
+          <div className="step-body">
+            <strong>Tap 1 number every night</strong>
+            <small>
+              Count how many habits you finished today and tap that number. Tap any past date on the chart to fix earlier days.
+            </small>
+          </div>
+        </div>
+
+        <div className="info-step">
+          <b className="step-num">4</b>
+          <div className="step-body">
+            <strong>Auto-saved on your phone</strong>
+            <small>
+              No login needed. Want a backup? Tap <span className="ui-chip">Sign in to sync data</span> at the top anytime.
+            </small>
+          </div>
+        </div>
+      </div>
+
+      <div className="info-footer">
+        {state.isDemo ? (
+          <>
+            <button className="info-secondary-btn" onClick={() => setInfoOpen(false)}>
+              Try Demo First
+            </button>
+            <button
+              className="info-primary-btn emerald"
+              onClick={() => {
+                setState(current => ({ ...current, habits: [], threshold: 1, logs: {}, isDemo: false }))
+                setInfoOpen(false)
+                setEditorOpen(true)
+              }}
+            >
+              Start My Tracker →
+            </button>
+          </>
+        ) : (
+          <button className="info-primary-btn" onClick={() => setInfoOpen(false)}>
+            Got it
+          </button>
+        )}
+      </div>
+    </div>
+  </div>
+)}
 
       {pendingTransfer && <div className="modal-backdrop" role="dialog" aria-modal="true">
         <div className="transfer-modal" onClick={e => e.stopPropagation()}>
