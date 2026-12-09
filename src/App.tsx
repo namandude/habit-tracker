@@ -396,16 +396,16 @@ function App() {
           <div className="sheet-head">
             <div>
               <span className="eyebrow">ACCOUNT MERGE</span>
-              <h2>Transfer local guest data?</h2>
+              <h2>Choose how to start</h2>
             </div>
           </div>
           <p>
-            We found local guest progress on this device. Choose how to continue with this account.
+            We found local data saved on this device. Pick one option below.
           </p>
           <ul>
-            <li>Cloud keeps existing dates.</li>
-            <li>Your local guest logs replace cloud values on the same date.</li>
-            <li>Only this explicit transfer will move guest data to this account.</li>
+            <li><b>Use cloud data only:</b> load only this account's cloud tracker.</li>
+            <li><b>Transfer local data:</b> copy this device data into this account.</li>
+            <li>If both have the same date, local value will replace cloud value for that date.</li>
           </ul>
           <div className="transfer-actions">
             <button
@@ -418,7 +418,7 @@ function App() {
                 await applyCloudSession(pending.session, pending.cloud, pending.guest, false)
               }}
             >
-              Use account cloud only
+              Keep cloud only
             </button>
             <button
               className="google-button"
@@ -430,7 +430,7 @@ function App() {
                 await applyCloudSession(pending.session, pending.cloud, pending.guest, true)
               }}
             >
-              Transfer guest data
+              Transfer local data
             </button>
           </div>
         </div>
